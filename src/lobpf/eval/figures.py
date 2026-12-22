@@ -138,20 +138,92 @@ def phase0(df: pd.DataFrame, symbol: str, day: str, out: Path) -> dict:
     }
 
 
+def atoms(df: pd.DataFrame, name: str = "fig1_atoms") -> dict:
+    """Figure 1 for the write-up: the measurement structure the model has to respect.
+
+    Two panels, in the house style of `lobpf.eval.style`: the field with a hard atom and
+    the field without one. This is the whole design argument in one figure, so it is the
+    one built to blog quality first.
+    """
+    from lobpf.eval import style as st
+
+    st.use_style()
+    tau = df.tau_ms.to_numpy()
+    ls = df.log_size.to_numpy()
+    ls = ls[np.isfinite(ls)]
+    sizes = df["size"].to_numpy()
+    _, sc_ = np.unique(sizes, return_counts=True)
+    top8 = np.sort(sc_)[::-1][:8].sum() / len(sizes)
+    p0 = float((tau == 0).mean())
+
+    fig, (ax1, ax2) = st.panels(2, height=2.9)
+
+    # (a) inter-arrival: the atom
+    bins = np.arange(0, 41)
+    h, _ = np.histogram(tau, bins=bins)
+    frac = h / len(tau)
+    ax1.bar(0, frac[0], width=0.85, color=st.ACCENT, zorder=3)
+    ax1.bar(bins[1:-1] + 0.5, frac[1:], width=0.85, color=st.RULE, edgecolor="none", zorder=3)
+    ax1.bar(bins[1:-1] + 0.5, frac[1:], width=0.85, color=st.FAINT, alpha=0.55, zorder=3)
+    st.direct_label(
+        ax1, 0.6, frac[0], f"{p0:.1%} of events\narrive at $\\tau=0$",
+        color=st.ACCENT, weight="bold", dx=6, dy=-2, va="top",
+    )
+    ax1.set_xlim(-1.2, 40)
+    ax1.set_xlabel("inter-arrival $\\tau$ (ms)")
+    ax1.set_ylabel("fraction of events")
+    st.panel_title(ax1, "a", "Inter-arrival time has an atom at zero", "one bar per millisecond")
+    st.note(ax1, "A continuous density puts no mass on a point.", y=-0.24)
+
+    # (b) size: no atom worth modelling separately. The counts go in the subtitle
+    # rather than on the plot, which keeps the mark clean and matches how the house
+    # style uses its encoding line.
+    ax2.hist(ls, bins=110, color=st.INK, density=True, zorder=3)
+    ax2.set_xlabel("log size")
+    ax2.set_ylabel("density")
+    st.panel_title(
+        ax2, "b", "Size has no atom to speak of",
+        f"{len(sc_):,} distinct values; largest 8 are {top8:.1%} of mass",
+    )
+    st.note(ax2, "This is the one target a flow head should own.", y=-0.24)
+
+    caption = (
+        f"Figure 1. What the generative model has to emit. LINKUSDT, 2024-03-01, "
+        f"{len(df):,} merged book and trade events. (a) Millisecond timestamps put "
+        f"{p0:.1%} of inter-arrivals at exactly zero, and {float((df.tau_ms==0).mean()):.1%} "
+        f"is not a tail a continuous density can absorb. (b) Size, by contrast, takes "
+        f"{len(sc_):,} distinct values with the largest eight accounting for {top8:.1%} "
+        f"of mass. Mid moves and event kind, not shown, are lattice- and class-valued. "
+        f"Three of the four targets are therefore discrete or atomic; one is not."
+    )
+    paths = st.save(fig, name, caption=caption)
+    return {"paths": paths, "zero_gap_frac": p0, "size_top8_mass": float(top8)}
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--symbol", default="LINKUSDT")
     p.add_argument("--date", default="2024-03-01")
+    p.add_argument(
+        "--which", default="all", choices=["all", "phase0", "atoms"],
+        help="phase0 = the six-panel survey; atoms = the two-panel blog figure",
+    )
     a = p.parse_args()
 
     src = ROOT / "data" / "processed" / a.symbol / f"{a.symbol}-{a.date}.parquet"
     df = pd.read_parquet(src)
-    out = FIGDIR / f"phase0_{a.symbol}_{a.date}.png"
-    stats = phase0(df, a.symbol, a.date, out)
 
-    print(f"wrote {out}\n")
-    for k, v in stats.items():
-        print(f"  {k:22s} {v:.4g}" if isinstance(v, float) else f"  {k:22s} {v}")
+    if a.which in ("all", "phase0"):
+        out = FIGDIR / f"phase0_{a.symbol}_{a.date}.png"
+        stats = phase0(df, a.symbol, a.date, out)
+        print(f"wrote {out}")
+        for k, v in stats.items():
+            print(f"  {k:22s} {v:.4g}" if isinstance(v, float) else f"  {k:22s} {v}")
+
+    if a.which in ("all", "atoms"):
+        r = atoms(df)
+        print(f"\nwrote {r['paths']['svg']}")
+        print(f"      {r['paths']['png']}")
     return 0
 
 
