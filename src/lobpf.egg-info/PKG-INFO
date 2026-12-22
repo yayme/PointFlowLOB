@@ -1,0 +1,14 @@
+Metadata-Version: 2.4
+Name: lobpf
+Version: 0.1.0
+Summary: Order book events as a marked point process with a flow-matching mark head
+Requires-Python: >=3.9
+Requires-Dist: numpy>=1.24
+Requires-Dist: pandas>=2.0
+Requires-Dist: pyarrow>=14
+Requires-Dist: matplotlib>=3.7
+Requires-Dist: scipy>=1.10
+Provides-Extra: train
+Requires-Dist: torch>=2.1; extra == "train"
+Provides-Extra: dev
+Requires-Dist: pytest>=7; extra == "dev"

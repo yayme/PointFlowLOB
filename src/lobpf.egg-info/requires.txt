@@ -1,0 +1,11 @@
+numpy>=1.24
+pandas>=2.0
+pyarrow>=14
+matplotlib>=3.7
+scipy>=1.10
+
+[dev]
+pytest>=7
+
+[train]
+torch>=2.1
