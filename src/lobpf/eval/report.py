@@ -86,16 +86,19 @@ def markdown_table(rows: list[dict], cols: list[str], index: str) -> str:
     return "\n".join([head, rule, *body])
 
 
-def run(symbol: str, train_days: list[date], test_day: date, seed: int, check: bool,
+def run(symbol: str, train_days: list[date], test_days: list[date], seed: int, check: bool,
         sweep: bool = False) -> int:
     train = load(symbol, train_days)
-    test = load(symbol, [test_day])
+    # Held-out days are concatenated rather than averaged per day: the stylised facts are
+    # already aggregates, and one day is not a validation protocol for a model whose whole
+    # claim is about a distributional property.
+    test = load(symbol, test_days)
     real = as_sample(test)
     real_facts = measure_sample(real)
     n = len(test)
 
     print(f"train {len(train):,} events over {len(train_days)} day(s); "
-          f"test {n:,} events on {test_day}")
+          f"test {n:,} events over {len(test_days)} day(s)")
 
     fit_notes: dict[str, str] = {}
     fact_rows = [{"model": "real (held out)", **{k: real_facts[k] for k in TABLE_KEYS}}]
@@ -133,7 +136,7 @@ def run(symbol: str, train_days: list[date], test_day: date, seed: int, check: b
         f"# Phase 1 results -- {symbol}",
         "",
         f"Train: {', '.join(d.isoformat() for d in train_days)} ({len(train):,} events). "
-        f"Held out: {test_day.isoformat()} ({n:,} events). Seed {seed}.",
+        f"Held out: {', '.join(d.isoformat() for d in test_days)} ({n:,} events). Seed {seed}.",
         "",
         "All three baselines share one mark law: kind, mid move and size are drawn i.i.d.",
         "from the training marginals. Only the law of time differs, so the mark columns",
@@ -256,7 +259,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbol", default="LINKUSDT")
     ap.add_argument("--train", nargs="+", required=True, type=date.fromisoformat)
-    ap.add_argument("--test", required=True, type=date.fromisoformat)
+    ap.add_argument("--test", nargs="+", required=True, type=date.fromisoformat)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--check", action="store_true", help="enforce the Poisson sanity gate")
     ap.add_argument("--beta-sweep", action="store_true",
