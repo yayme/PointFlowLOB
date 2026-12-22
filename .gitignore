@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 .ipynb_checkpoints/
 *.ckpt
+
+# Blog drafts: kept local until the write-up is ready to publish
+blog/
