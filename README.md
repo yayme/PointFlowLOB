@@ -109,6 +109,51 @@ That is the project's claim appearing in a model that predates it. When an atom 
 represented with machinery built for spread-out mass, it consumes the capacity that was
 meant for structure. The Phase 2 time head separates the two by construction.
 
+## Is the atom real? The premise, attacked
+
+The obvious objection to this whole project: Binance stamps to the millisecond, so maybe
+36% of inter-arrivals are zero because the clock is coarse and the feed is fast. If so,
+the atom is a measurement artifact and designing an architecture around it is a mistake.
+
+Measured on 2024-03-05 to 2024-03-07, 17,362,989 events (`python -m lobpf.eval.ties`):
+
+| | share of all events |
+|---|---|
+| alone in its millisecond | 0.477 |
+| **shares a timestamp** | **0.523** |
+| — expected from random collision at this rate | 0.065 |
+
+Random collision is not the explanation. If events arrived independently at the observed
+0.067/ms and were then rounded, 6.5% of them would share a millisecond. The data has
+52.3%, eight times that. The atom is not the clock.
+
+**But most of it is one action, not several.** Splitting the tie mass by what is in each
+group:
+
+| tie group contains | share of all events | reading |
+|---|---|---|
+| trades, all on one side | 0.280 | one marketable order sweeping levels |
+| book updates, one side only | 0.158 | one quoter revising in several messages |
+| trades on both sides | 0.005 | |
+| book updates, both sides touched | 0.082 | |
+
+43.8 of the 52.3 points — **84% of the tie mass** — is shaped like a single market
+decision emitting a burst of messages. What is left, 8.7%, is close to the 6.5% that
+chance alone would produce. There is almost no genuine unrelated simultaneity in this
+feed. Collapsing every tie group to one logical event leaves 63.6% of the stream.
+
+**What this changes.** The atom is real at the message level, which is the level a feed
+handler, a queue position and a latency-sensitive strategy all live at, so a generative
+model of the message stream has to produce it. It largely dissolves at the decision
+level, so a model of *decisions* would not need it. This project models messages, and
+that is now a stated choice backed by a measurement rather than an assumption.
+
+It also sharpens what the time head is for. `p(tau = 0)` is not "ties happen" — it is
+**"is the next message part of the action already in progress?"** That is a structured,
+predictable quantity: sweeps continue on one side, quote revisions stay on one side. A
+continuous density cannot express it, and the 84% figure is why it is worth a head of its
+own rather than a correction applied afterwards.
+
 ## Data
 
 Binance USD-M futures, free and event-level, no registration.
