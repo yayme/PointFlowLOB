@@ -33,7 +33,10 @@ from lobpf.data.dataset import (EventWindows, MOVE_CLIP, day_start_indices, load
 from lobpf.baselines.base import Sample
 from lobpf.eval.distances import mark_distances
 from lobpf.eval.stylized import measure
+from lobpf.models.ablation_joint import AblationJoint
 from lobpf.models.pointflow import PointFlow
+
+MODELS = {"pointflow": PointFlow, "ablation_joint": AblationJoint}
 from lobpf.train import pick_device
 
 
@@ -91,6 +94,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbol", default="LINKUSDT")
     ap.add_argument("--ckpt", default="artifacts/pointflow.pt")
+    ap.add_argument("--model", default="pointflow", choices=sorted(MODELS))
     ap.add_argument("--test", nargs="+", required=True, type=date.fromisoformat)
     ap.add_argument("--n-ctx", type=int, default=128)
     ap.add_argument("--batch", type=int, default=64)
@@ -104,7 +108,7 @@ def main() -> int:
     a = ap.parse_args()
 
     device = pick_device(a.device)
-    model = PointFlow.load(a.ckpt, map_location=device).to(device)
+    model = MODELS[a.model].load(a.ckpt, map_location=device).to(device)
     norm = model.norm
 
     ev = load_days(a.symbol, a.test)
@@ -117,11 +121,16 @@ def main() -> int:
     nll = teacher_forced_nll(model, loader, device, a.nll_batches)
     seen = min(a.nll_batches, len(ds) // a.batch) * a.batch * (a.n_ctx)
     print("## Teacher-forced held-out NLL (nats per event)\n")
-    print(f"  nll_time  {nll['nll_time']:.4f}   (shuffle 3.05, poisson 4.23, hawkes 3.03)")
+    if "nll_time" in nll:
+        print(f"  nll_time  {nll['nll_time']:.4f}   (shuffle 3.05, poisson 4.23, hawkes 3.03)")
+    else:
+        print("  nll_time  --       time lives in the flow head, which reports a density "
+              "over a\n                     continuous line and assigns probability zero "
+              "to every exact\n                     tie in the data. Not comparable with "
+              "a pmf; see ablation_joint.py.")
     print(f"  nll_kind  {nll['nll_kind']:.4f}   (empirical marginal 1.30)")
     print(f"  nll_move  {nll['nll_move']:.4f}   (empirical marginal 0.4812)")
-    print(f"  nll_total {nll['nll_total']:.4f}   (shuffle 4.83, poisson 6.01, hawkes 4.81)")
-    print(f"  flow_mse  {nll['flow_mse']:.4f}   (size: not a likelihood, see pointflow.py)")
+    print(f"  flow_mse  {nll['flow_mse']:.4f}   (not a likelihood, see pointflow.py)")
     print(f"  scored on ~{seen:,} predicted events\n")
 
     gen = rollout(model, ds, device, a.chains, a.n_new, a.n_ctx, a.flow_steps, a.seed)

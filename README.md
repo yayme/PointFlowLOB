@@ -170,6 +170,68 @@ NLL cannot see this, which is the reason both measurements are reported.
 The categorical heads reproduce their marginals almost exactly. The flow head's log-size
 samples are close but over-dispersed, standard deviation 2.14 against a real 1.76.
 
+## Phase 3 result: the ablation does not confirm the thesis
+
+`AblationJoint` is the same encoder and the same categorical heads, 1,100,184 parameters
+against PointFlow's 1,103,152, with inter-arrival time folded into the flow head as a
+second continuous channel instead of having a discrete head of its own. Same data, same
+30,000 steps, same schedule. It gets standardised `log1p(tau)` rather than raw
+milliseconds, which is the generous configuration.
+
+| free-running statistic | PointFlow | **AblationJoint** | real |
+|---|---|---|---|
+| tau = 0 share | 0.529 | **0.435** | 0.363 |
+| count ACF lag 1 | 0.134 | **0.177** | 0.415 |
+| cross-excitation | 0.722 | 0.761 | 0.705 |
+| Fano factor | 182 | **116** | 92.0 |
+| Wasserstein-1 on tau | 7.93 | **3.79** | -- |
+| Jensen-Shannon, kind | 0.0148 | **0.0081** | -- |
+
+**The ablation is closer to the data on nearly every free-running statistic, including
+the atom itself.** The thesis this project was built to test -- that giving time a
+discrete head fixes the point-mass failure -- is not supported by this experiment. A
+continuous channel whose samples are rounded to the millisecond grid *can* produce an
+atom, because rounding is itself a discretisation. That was the gap in the original
+argument and the experiment found it.
+
+### What the discrete head did deliver
+
+Two things, and they are not nothing.
+
+**It is the only time model here that can be scored at all.** The ablation reports a
+density over a continuous line, which assigns probability zero to every exact tie in the
+data. There is no honest way to put it in the same likelihood table as the Hawkes
+process or the empirical histogram. PointFlow's 2.569 nats sits in that table and beats
+every classical baseline.
+
+**Its atom probability is calibrated to three decimal places.** Teacher-forced on
+983,040 held-out events:
+
+| predicted `p0` | events | predicted | realised |
+|---|---|---|---|
+| [0.0, 0.1) | 332,496 | 0.041 | 0.053 |
+| [0.1, 0.3) | 233,798 | 0.190 | 0.193 |
+| [0.3, 0.5) | 132,550 | 0.390 | 0.378 |
+| [0.5, 0.7) | 58,782 | 0.582 | 0.571 |
+| [0.7, 0.9) | 45,136 | 0.821 | 0.814 |
+| [0.9, 1.0) | 180,278 | 0.972 | 0.959 |
+| **overall** | **983,040** | **0.3625** | **0.3622** |
+
+### So the failure is not in the density, it is in the loop
+
+The head predicts the atom correctly given a true history, and then produces 0.529 of it
+when fed its own output. That gap -- 0.362 conditioned on real history, 0.529 free
+running -- is the actual result of Phase 3, and it is a property of autoregressive
+rollout rather than of the time head. The likely mechanism is a tie cascade: a generated
+tie raises the probability the next event is also a tie, because the kind head conditions
+on `tau = 0` and the encoder sees it, so an error compounds along a chain instead of
+being corrected. The ablation drifts the same way and less far (0.435), which is
+consistent with it having no explicit atom to feed back.
+
+This is reported as the finding rather than buried. The honest summary is that the
+discrete head wins where likelihood is the question and loses where free-running
+fidelity is, and that the next thing to fix is the sampler, not the density.
+
 ## Is the atom real? The premise, attacked
 
 The obvious objection to this whole project: Binance stamps to the millisecond, so maybe
@@ -258,7 +320,7 @@ kept as an ablation rather than assumed.
 - [x] **Phase 0** — data pipeline, merge conventions, point masses measured
 - [x] **Phase 1** — evaluation harness, three classical baselines, sanity gate
 - [x] **Phase 2** — the model: encoder, four heads, trained and scored
-- [ ] **Phase 3** — ablations (`AblationJoint` written and training; DDPM next)
+- [x] **Phase 3** — time-folded-in ablation run and reported; DDPM comparison still open
 - [ ] **Phase 4** — writeup
 
 ### Baselines and ablations
