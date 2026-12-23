@@ -77,7 +77,10 @@ def measure_rollout(gen: dict[str, np.ndarray], norm) -> dict:
     size = gen["log_size"] * norm.log_size_std + norm.log_size_mean
 
     per_chain = [measure(tau[c], kind[c], move[c], size[c]) for c in range(tau.shape[0])]
-    keys = [k for k, v in per_chain[0].items() if np.isscalar(v) or np.ndim(v) == 0]
+    # np.ndim of a dict is 0, so a shape test lets `measure`'s histogram dicts through.
+    # Filter on the type instead.
+    keys = [k for k, v in per_chain[0].items()
+            if isinstance(v, (int, float, np.floating, np.integer))]
     agg = {k: float(np.mean([p[k] for p in per_chain])) for k in keys}
     agg["_flat"] = dict(tau=tau.ravel(), kind=kind.ravel(),
                         dmid=move.ravel(), log_size=size.ravel())
@@ -117,7 +120,7 @@ def main() -> int:
     print(f"  nll_time  {nll['nll_time']:.4f}   (shuffle 3.05, poisson 4.23, hawkes 3.03)")
     print(f"  nll_kind  {nll['nll_kind']:.4f}   (empirical marginal 1.30)")
     print(f"  nll_move  {nll['nll_move']:.4f}   (empirical marginal 0.4812)")
-    print(f"  nll_total {nll['nll_total']:.4f}   (shuffle 4.35, poisson 5.53, hawkes 4.33)")
+    print(f"  nll_total {nll['nll_total']:.4f}   (shuffle 4.83, poisson 6.01, hawkes 4.81)")
     print(f"  flow_mse  {nll['flow_mse']:.4f}   (size: not a likelihood, see pointflow.py)")
     print(f"  scored on ~{seen:,} predicted events\n")
 

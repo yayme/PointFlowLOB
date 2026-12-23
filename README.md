@@ -109,6 +109,67 @@ That is the project's claim appearing in a model that predates it. When an atom 
 represented with machinery built for spread-out mass, it consumes the capacity that was
 meant for structure. The Phase 2 time head separates the two by construction.
 
+## Phase 2 result: the model against the baselines
+
+Trained on 2024-03-01..03, 2024-03-04 held out for checkpoint selection, and scored on
+2024-03-05..10 -- the same six days the baselines are scored on, which the model never
+saw. 1.1M parameters, 30,000 steps, best checkpoint at step 26,000.
+
+### Teacher-forced held-out NLL (nats per event, lower is better)
+
+| model | time | kind | price move | total |
+|---|---|---|---|---|
+| **PointFlow** | **2.569** | **0.749** | **0.196** | **3.515** |
+| multivariate Hawkes | 3.03 | 1.30 | 0.481 | 4.81 |
+| shuffle (empirical marginals) | 3.05 | 1.30 | 0.481 | 4.83 |
+| matched-rate Poisson | 4.23 | 1.30 | 0.481 | 6.01 |
+
+**1.30 nats per event better than the Hawkes baseline**, winning on every component. All
+four rows score time as a pmf over integer milliseconds and the price move on the same
+clipped half-tick lattice, so the totals cover the same three quantities. The size head
+is excluded from every row because flow matching does not give a likelihood cheaply; it
+is reported below as a distance instead.
+
+### Free running: the harder test, and a split decision
+
+Teacher forcing only asks for one step at a time from a true history. These numbers come
+from feeding the model its own output for 3,000 events across 64 independent chains.
+
+| | PointFlow | real | Hawkes |
+|---|---|---|---|
+| tau = 0 share | 0.529 | 0.363 | 0.364 |
+| count ACF lag 1 | **0.134** | 0.415 | 0.004 |
+| cross-excitation | **0.722** | 0.705 | 0.772 |
+| Fano factor | 182 | 92.0 | 18.4 |
+| dmid zero share | 0.920 | 0.901 | -- |
+
+This is not a clean sweep and the write-up should not pretend it is. The model carries
+**32% of the real count autocorrelation where the Hawkes process carries 1%**, and it is
+the closest of anything here to the real cross-excitation. But it **over-produces ties,
+0.53 against a real 0.36, and overshoots burstiness two-fold**. The Hawkes process hit
+the tie fraction almost exactly and then had no autocorrelation at all. So the trade has
+moved rather than disappeared: the classical model matches the atom and loses the
+clustering, this one has real clustering and overshoots the atom.
+
+There is a plausible mechanism for the tie excess, stated here as a hypothesis because it
+has not been tested: the atom feeds back. A generated tie makes the next event more
+likely to be a tie -- the kind head conditions on `tau = 0` and the encoder sees it -- so
+an error in `p0` compounds across a chain instead of self-correcting. The teacher-forced
+NLL cannot see this, which is the reason both measurements are reported.
+
+### Mark marginals
+
+| distance | value |
+|---|---|
+| Jensen-Shannon, price move | 0.0008 |
+| Jensen-Shannon, event kind | 0.0148 |
+| MMD, log size | 0.0231 |
+| energy distance, log size | 0.0713 |
+| Wasserstein-1, log size | 0.470 |
+
+The categorical heads reproduce their marginals almost exactly. The flow head's log-size
+samples are close but over-dispersed, standard deviation 2.14 against a real 1.76.
+
 ## Is the atom real? The premise, attacked
 
 The obvious objection to this whole project: Binance stamps to the millisecond, so maybe
@@ -196,8 +257,8 @@ kept as an ablation rather than assumed.
 
 - [x] **Phase 0** — data pipeline, merge conventions, point masses measured
 - [x] **Phase 1** — evaluation harness, three classical baselines, sanity gate
-- [ ] **Phase 2** — the model
-- [ ] **Phase 3** — ablations
+- [x] **Phase 2** — the model: encoder, four heads, trained and scored
+- [ ] **Phase 3** — ablations (`AblationJoint` written and training; DDPM next)
 - [ ] **Phase 4** — writeup
 
 ### Baselines and ablations

@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from lobpf.baselines import BASELINES, Sample, categorical_nll
+from lobpf.data.dataset import MOVE_CLIP, N_MOVES
 from lobpf.data.build_stream import N_KINDS, PROCESSED
 from lobpf.eval.distances import mark_distances
 from lobpf.eval.stylized import TABLE_KEYS, measure
@@ -123,12 +124,20 @@ def run(symbol: str, train_days: list[date], test_days: list[date], seed: int, c
         else:
             nll_t = m.nll_time(test.tau_ms.to_numpy())
         nll_k = categorical_nll(train.kind.to_numpy(), test.kind.to_numpy(), N_KINDS)
+        # The price move is scored on the same clipped lattice the model's categorical
+        # head uses, so the two totals cover the same three components. Leaving it out
+        # would make the baseline total look better than the model's by omission.
+        nll_m = categorical_nll(
+            np.clip(train.dmid_half_ticks.to_numpy(), -MOVE_CLIP, MOVE_CLIP) + MOVE_CLIP,
+            np.clip(test.dmid_half_ticks.to_numpy(), -MOVE_CLIP, MOVE_CLIP) + MOVE_CLIP,
+            N_MOVES)
         score_rows.append({"model": name, "nll_time": nll_t, "nll_kind": nll_k,
-                           "nll_total": nll_t + nll_k, "n_sampled": float(len(synth.tau_ms))})
+                           "nll_move": nll_m, "nll_total": nll_t + nll_k + nll_m,
+                           "n_sampled": float(len(synth.tau_ms))})
         dist_rows.append({"model": name, **mark_distances(real, synth, seed=seed)})
 
     fact_cols = list(TABLE_KEYS)
-    score_cols = ["nll_time", "nll_kind", "nll_total", "n_sampled"]
+    score_cols = ["nll_time", "nll_kind", "nll_move", "nll_total", "n_sampled"]
     dist_cols = ["w1_tau", "w1_log_size", "energy_log_size", "mmd_log_size", "js_kind", "js_dmid"]
 
     ARTIFACTS.mkdir(exist_ok=True)
