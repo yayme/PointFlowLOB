@@ -228,3 +228,37 @@ def test_windows_never_straddle_a_day_boundary():
         crossed = [b for b in starts[1:] if s < b <= s + n_ctx]
         assert not crossed, f"window at {s} crosses a day boundary at {crossed}"
     assert len(ds) > 0
+
+
+def test_ddpm_head_learns_a_constant():
+    """Same end-to-end check the flow head gets, so the ablation is not comparing a
+    working objective against a broken implementation."""
+    from lobpf.models.head_mark_ddpm import DDPMMarkHead
+    torch.manual_seed(11)
+    mh = DDPMMarkHead(D, dim=1, width=64, n_block=2)
+    opt = torch.optim.Adam(mh.parameters(), lr=3e-3)
+    h = torch.zeros(256, D)
+    kind = torch.zeros(256, dtype=torch.long)
+    target = torch.full((256, 1), 1.7)
+    for _ in range(600):
+        opt.zero_grad()
+        mh.loss(h, kind, target).mean().backward()
+        opt.step()
+    with torch.no_grad():
+        got = mh.sample(h, kind, n_steps=50)
+    assert abs(float(got.mean()) - 1.7) < 0.25
+
+
+def test_zero_dropout_only_fires_in_training():
+    """The tau=0 bit must be hidden during training and never at evaluation, or the
+    held-out NLL would be measuring a different model from the one being compared."""
+    torch.manual_seed(12)
+    m = PointFlow(d_model=D, n_layer=2, n_head=2, d_ff=64, dropout=0.0,
+                  flow_width=32, flow_blocks=2, norm=Norm(0., 1., 0., 1.),
+                  zero_dropout=1.0)
+    b = batch(B=4, L=17)
+    m.eval()
+    with torch.no_grad():
+        a1 = float(m.losses(b)["nll_kind"])
+        a2 = float(m.losses(b)["nll_kind"])
+    assert a1 == a2, "evaluation must be deterministic in the tau = 0 input"

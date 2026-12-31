@@ -85,6 +85,8 @@ def main() -> int:
     ap.add_argument("--eval-every", type=int, default=1000)
     ap.add_argument("--eval-batches", type=int, default=40)
     ap.add_argument("--model", default="pointflow", choices=sorted(MODELS))
+    ap.add_argument("--mark-head", default="flow", choices=["flow", "ddpm"])
+    ap.add_argument("--zero-dropout", type=float, default=0.0)
     ap.add_argument("--out", default="pointflow.pt")
     ap.add_argument("--fast-dev-run", action="store_true")
     a = ap.parse_args()
@@ -103,7 +105,10 @@ def main() -> int:
     tl = DataLoader(tr, batch_size=a.batch, sampler=sampler, num_workers=0, drop_last=True)
     vl = DataLoader(va, batch_size=a.batch, shuffle=True, num_workers=0, drop_last=True)
 
-    model = MODELS[a.model](d_model=a.d_model, n_layer=a.n_layer, norm=norm).to(device)
+    kw = dict(d_model=a.d_model, n_layer=a.n_layer, norm=norm)
+    if a.model == "pointflow":
+        kw.update(mark_head=a.mark_head, zero_dropout=a.zero_dropout)
+    model = MODELS[a.model](**kw).to(device)
     print(f"parameters {sum(p.numel() for p in model.parameters()):,}")
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.01, betas=(0.9, 0.95))
 

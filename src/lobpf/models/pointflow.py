@@ -29,6 +29,7 @@ from lobpf.data.dataset import MOVE_CLIP, N_KINDS, N_MOVES, Norm
 from lobpf.models.encoder import Encoder
 from lobpf.models.head_kind import KindHead
 from lobpf.models.head_mark import FlowMarkHead
+from lobpf.models.head_mark_ddpm import DDPMMarkHead
 from lobpf.models.head_price import PriceHead
 from lobpf.models.head_time import ZeroInflatedLogNormalTime
 
@@ -36,17 +37,26 @@ from lobpf.models.head_time import ZeroInflatedLogNormalTime
 class PointFlow(nn.Module):
     def __init__(self, d_model: int = 128, n_layer: int = 4, n_head: int = 4,
                  d_ff: int = 512, n_mix: int = 8, dropout: float = 0.1,
-                 flow_width: int = 128, flow_blocks: int = 3, norm: Norm | None = None):
+                 flow_width: int = 128, flow_blocks: int = 3, norm: Norm | None = None,
+                 mark_head: str = "flow", zero_dropout: float = 0.0):
         super().__init__()
         self.encoder = Encoder(d_model, n_layer, n_head, d_ff, dropout)
         self.time = ZeroInflatedLogNormalTime(d_model, n_mix)
         self.kind = KindHead(d_model)
         self.price = PriceHead(d_model)
-        self.mark = FlowMarkHead(d_model, dim=1, width=flow_width, n_block=flow_blocks)
+        head = {"flow": FlowMarkHead, "ddpm": DDPMMarkHead}[mark_head]
+        self.mark = head(d_model, dim=1, width=flow_width, n_block=flow_blocks)
+        # Dropout on the tau = 0 bit the kind head reads. eval/drift.py showed p0
+        # climbing from its calibrated 0.362 to 0.534 along a chain as the context fills
+        # with generated events, so the model over-reads its own tie history. Training
+        # with that bit sometimes hidden is the cheapest test of whether breaking the
+        # feedback path removes the drift.
+        self.zero_dropout = zero_dropout
         self.norm = norm
         self.cfg = dict(d_model=d_model, n_layer=n_layer, n_head=n_head, d_ff=d_ff,
                         n_mix=n_mix, dropout=dropout, flow_width=flow_width,
-                        flow_blocks=flow_blocks)
+                        flow_blocks=flow_blocks, mark_head=mark_head,
+                        zero_dropout=zero_dropout)
 
     def losses(self, b: dict[str, torch.Tensor], flow_weight: float = 1.0) -> dict:
         """Teacher-forced losses. Position i of the context predicts event i+1."""
@@ -54,7 +64,11 @@ class PointFlow(nn.Module):
         tgt = {k: v[:, 1:] for k, v in b.items()}        # event i+1
 
         nll_time = -self.time.log_prob(h, tgt["tau"]).mean()
-        nll_kind = -self.kind.log_prob(h, tgt["is_zero"], tgt["kind"]).mean()
+        iz = tgt["is_zero"]
+        if self.training and self.zero_dropout > 0:
+            keep = (torch.rand_like(iz) >= self.zero_dropout).float()
+            iz = iz * keep
+        nll_kind = -self.kind.log_prob(h, iz, tgt["kind"]).mean()
         nll_move = -self.price.log_prob(h, tgt["kind"], tgt["move"]).mean()
         flow = self.mark.loss(h, tgt["kind"], tgt["log_size"].unsqueeze(-1)).mean()
 
