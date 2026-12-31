@@ -76,6 +76,32 @@ class ZeroInflatedLogNormalTime(nn.Module):
         is_zero = tau == 0
         return torch.where(is_zero, torch.log(p0), torch.log1p(-p0) + log_pos)
 
+    def cdf_below(self, h: torch.Tensor, tau: torch.Tensor) -> torch.Tensor:
+        """P(T < tau) for integer tau, i.e. the pmf summed over 0 .. tau-1.
+
+        Needed for the randomised PIT. Written in closed form rather than by summing the
+        pmf, because the tail runs to tens of thousands of milliseconds and a loop over
+        bins would be both slow and less accurate than the mixture CDF it is made of.
+
+            P(T < 0) = 0
+            P(T < 1) = p0
+            P(T < m) = p0 + (1 - p0) * [F(m-0.5) - F(0.5)] / (1 - F(0.5))     m >= 2
+        """
+        p0, w, mu, sigma = self.params(h)
+        t = tau.unsqueeze(-1)
+        edge = (t - 0.5).clamp_min(0.5)
+        z_edge = (edge.log() - mu) / sigma
+        z_half = (torch.log(torch.tensor(0.5, device=h.device, dtype=h.dtype)) - mu) / sigma
+
+        # F(m-0.5) - F(0.5) on the non-cancelling tail, as in _normal_interval.
+        num = (w * _normal_interval(z_half, z_edge)).sum(-1)
+        den = (w * torch.special.ndtr(-z_half)).sum(-1)
+        frac = (num / den.clamp_min(EPS)).clamp(0.0, 1.0)
+
+        below = p0 + (1 - p0) * frac
+        below = torch.where(tau <= 1, p0, below)
+        return torch.where(tau <= 0, torch.zeros_like(below), below)
+
     @torch.no_grad()
     def sample(self, h: torch.Tensor, max_tries: int = 16) -> torch.Tensor:
         """Draw integer milliseconds.

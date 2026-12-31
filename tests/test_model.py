@@ -262,3 +262,23 @@ def test_zero_dropout_only_fires_in_training():
         a1 = float(m.losses(b)["nll_kind"])
         a2 = float(m.losses(b)["nll_kind"])
     assert a1 == a2, "evaluation must be deterministic in the tau = 0 input"
+
+
+def test_cdf_below_agrees_with_log_prob():
+    """P(T < tau+1) - P(T < tau) must equal P(T = tau).
+
+    cdf_below is written in closed form rather than by summing the pmf, so nothing
+    structurally forces the two to agree. If they drift apart the PIT is measuring a
+    distribution the likelihood never scored.
+    """
+    torch.manual_seed(13)
+    head = ZeroInflatedLogNormalTime(D, n_mix=4)
+    h = torch.randn(1, D).expand(300, D)
+    tau = torch.arange(300).float()
+    with torch.no_grad():
+        below = head.cdf_below(h, tau)
+        below_next = head.cdf_below(h, tau + 1)
+        at = head.log_prob(h, tau).exp()
+    assert torch.allclose(below_next - below, at, atol=1e-5)
+    assert float(below[0]) == 0.0
+    assert torch.all(below[1:] >= below[:-1] - 1e-7), "cdf must be non-decreasing"

@@ -232,6 +232,72 @@ This is reported as the finding rather than buried. The honest summary is that t
 discrete head wins where likelihood is the question and loses where free-running
 fidelity is, and that the next thing to fix is the sampler, not the density.
 
+## Three more measurements, no GPU needed
+
+### The whole time distribution is calibrated, not just the atom
+
+`p0` matching to three decimals says nothing about the shape of the positive part. The
+randomised PIT tests all of it at once: `U = P(T < tau) + V * P(T = tau)` with
+`V ~ U(0,1)` is exactly uniform if the model's pmf generated the data. Over 819,200
+held-out events in 20 bins:
+
+```
+mean 0.4930  (0.5 if calibrated)      std 0.2899  (0.2887 if calibrated)
+max deviation from uniform  0.0044    worst bin 0.0544 against an expected 0.0500
+```
+
+The histogram declines gently from 0.0544 to 0.0483, so the residual miscalibration is a
+slight tendency to predict longer waits than were observed. The chi-square is 642 on 19
+degrees of freedom, which is significant -- but at n = 819,200 a deviation of under half
+a percentage point per bin is significant, and the effect size is what matters here. The
+honest statement is that the time pmf is calibrated to within 0.44 points per bin.
+
+### Rectified flow saturates at about 16 Euler steps
+
+| Euler steps | W1 | energy | MMD | sampled std |
+|---|---|---|---|---|
+| 1 | 0.2542 | 0.01814 | 0.00827 | 1.410 |
+| 4 | 0.1118 | 0.00378 | 0.00069 | 1.581 |
+| 8 | 0.0716 | 0.00428 | 0.00072 | 1.642 |
+| **16** | **0.0589** | **0.00209** | **0.00028** | **1.683** |
+| 32 | 0.0550 | 0.00325 | 0.00056 | 1.701 |
+| 64 | 0.0607 | 0.00290 | 0.00058 | 1.713 |
+
+Real std is 1.716. Quality improves to about 16 steps and is flat after, which is
+FlowLOB's finding reproduced here rather than assumed, and it supports the claim that
+rectified-flow paths are close to straight.
+
+It also corrects something reported earlier. The free-running rollout produced log-size
+with standard deviation 2.14 against a real 1.76, which looked like an over-dispersed
+mark head. Teacher-forced the same head gives 1.71 against 1.72. The head is fine; the
+over-dispersion was the rollout drift showing up in a second place.
+
+### Synthetic data trains a classifier that works on real data
+
+Everything above measures how close the samples are to the data. This measures whether
+they are *useful*. A plain multinomial logistic regression predicts the sign of the
+mid-price move over the next 64 events from 14 summary features of the previous 64. It
+is trained once on generated events and once on real ones, and both are scored on the
+same real held-out windows. A weak classifier is the point: it keeps the comparison
+about the data rather than about what a strong model could extract from anything.
+
+| trained on | accuracy | macro F1 |
+|---|---|---|
+| majority class | 0.4667 | 0.2121 |
+| **synthetic (TSTR)** | **0.5385** | **0.4521** |
+| real (TRTR) | 0.5547 | 0.4264 |
+
+**The synthetic-trained classifier recovers 82% of the edge** that real training data
+buys over the majority baseline -- (0.5385 - 0.4667) / (0.5547 - 0.4667). Its macro F1
+is higher than the real-trained one, which is not a win: the generated stream is more
+balanced across the three classes than the real one, so the classifier predicts the rare
+flat class more often. Accuracy is the number to read.
+
+This is the strongest single piece of evidence that the model learned dependence rather
+than marginals. A model that had only the marginals right would train a classifier no
+better than the majority baseline, because the features are all about structure within a
+window.
+
 ## Is the atom real? The premise, attacked
 
 The obvious objection to this whole project: Binance stamps to the millisecond, so maybe
