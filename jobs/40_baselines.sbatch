@@ -2,7 +2,6 @@
 #SBATCH --job-name=lobpf-base
 #SBATCH --partition=long
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=96G
 #SBATCH --time=24:00:00
 #SBATCH --output=logs/base-%j.out
 # Classical baselines on the same split the model uses. CPU only, so it costs no GPU

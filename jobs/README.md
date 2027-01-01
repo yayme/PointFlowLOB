@@ -13,6 +13,18 @@ sbatch jobs/30_eval.sbatch pf_zd0.3.pt     # after a run finishes
 
 `squeue -u $USER` to watch, `logs/` for output.
 
+## Cluster notes
+
+This site does not schedule memory: `sinfo` reports 1 MB on every node and the
+partition has `SelectTypeParameters=NONE`. Any `#SBATCH --mem=` above 1 MB is
+rejected with "Memory specification can not be satisfied", so these scripts request
+none and take whatever the node has.
+
+GPU partitions in preference order: `gpu4090` (RTX 4090, 24 GB), `gpu3090` (24 GB),
+`gpu` (mixed), `gpuTitan` (TITAN V, 12 GB). The fastest cards on the cluster are the
+RTX 6000 Ada nodes, 48 GB, on `anode26-28` in the `long` partition only -- to use one,
+submit with `--partition=long --gres=gpu:rtx6000a:1`.
+
 Run A is the one that matters. Compare the three drift tables at the end of
 `logs/zd-*_*.out`: if `p0` stays near 0.36 out to step 4000 for a non-zero dropout,
 the tie cascade runs through the `tau = 0` bit and there is a fix. If it climbs

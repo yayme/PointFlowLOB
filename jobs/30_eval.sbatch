@@ -1,9 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=lobpf-eval
-#SBATCH --partition=gpu3090,gpuTitan,gpu
+#SBATCH --partition=gpu4090,gpu3090,gpu,gpuTitan
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=64G
 #SBATCH --time=8:00:00
 #SBATCH --output=logs/eval-%j.out
 # Score one checkpoint every way the project has. Pass it as the first argument:

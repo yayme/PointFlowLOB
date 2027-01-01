@@ -1,9 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=lobpf-abl
-#SBATCH --partition=gpu3090,gpuTitan,gpu
+#SBATCH --partition=gpu4090,gpu3090,gpu,gpuTitan
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=64G
 #SBATCH --time=24:00:00
 #SBATCH --array=0-1
 #SBATCH --output=logs/abl-%A_%a.out

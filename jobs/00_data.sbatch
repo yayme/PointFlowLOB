@@ -2,7 +2,6 @@
 #SBATCH --job-name=lobpf-data
 #SBATCH --partition=long
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=32G
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/data-%j.out
 # Download and build one month of LINKUSDT. No GPU: this is network and pandas.
